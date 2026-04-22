@@ -1,0 +1,875 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ugráló Kenguru</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: Arial, Helvetica, sans-serif;
+      background: linear-gradient(to bottom, #87d7ff 0%, #f7d98a 100%);
+      touch-action: manipulation;
+      user-select: none;
+    }
+
+    #gameWrap {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 15% 18%, rgba(255,255,255,0.9) 0 36px, transparent 37px),
+        radial-gradient(circle at 22% 18%, rgba(255,255,255,0.9) 0 28px, transparent 29px),
+        radial-gradient(circle at 82% 16%, rgba(255,255,255,0.9) 0 34px, transparent 35px),
+        radial-gradient(circle at 88% 16%, rgba(255,255,255,0.9) 0 26px, transparent 27px),
+        linear-gradient(to bottom, #8edcff 0%, #b4ebff 48%, #efc973 49%, #d6a24e 100%);
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(28, 25, 17, 0.28);
+      z-index: 10;
+      padding: 20px;
+    }
+
+    .panel {
+      width: min(92vw, 520px);
+      background: linear-gradient(180deg, #fff9e9 0%, #ffe7a9 100%);
+      border: 6px solid #7e4f19;
+      border-radius: 26px;
+      box-shadow: 0 16px 40px rgba(0,0,0,0.22);
+      padding: 22px 20px;
+      text-align: center;
+    }
+
+    .title {
+      margin: 0 0 10px;
+      font-size: clamp(28px, 5vw, 46px);
+      color: #6b3b09;
+      line-height: 1.05;
+    }
+
+    .subtitle {
+      margin: 0 0 18px;
+      font-size: clamp(18px, 2.8vw, 24px);
+      color: #5c4a23;
+      line-height: 1.4;
+    }
+
+    .small {
+      font-size: clamp(14px, 2.2vw, 18px);
+      color: #674c18;
+      margin: 10px 0 0;
+      line-height: 1.4;
+    }
+
+    .btn {
+      appearance: none;
+      border: none;
+      border-radius: 999px;
+      padding: 16px 28px;
+      font-size: clamp(22px, 3vw, 28px);
+      font-weight: 700;
+      cursor: pointer;
+      background: linear-gradient(180deg, #ff9252 0%, #ff6a00 100%);
+      color: white;
+      box-shadow: 0 8px 0 #b34700, 0 12px 22px rgba(0,0,0,0.18);
+      transition: transform 0.1s ease;
+    }
+
+    .btn:active {
+      transform: translateY(3px);
+      box-shadow: 0 5px 0 #b34700, 0 8px 14px rgba(0,0,0,0.18);
+    }
+
+    .hidden { display: none; }
+
+    .hud {
+      position: absolute;
+      left: 14px;
+      top: 14px;
+      z-index: 5;
+      background: rgba(255, 248, 220, 0.88);
+      border: 4px solid #7d5718;
+      border-radius: 18px;
+      padding: 10px 14px;
+      color: #5e3706;
+      font-size: clamp(18px, 2.2vw, 24px);
+      font-weight: 700;
+      box-shadow: 0 10px 18px rgba(0,0,0,0.16);
+    }
+
+    .hint {
+      position: absolute;
+      right: 14px;
+      top: 14px;
+      z-index: 5;
+      background: rgba(255,255,255,0.82);
+      border: 4px solid #4e7b2c;
+      border-radius: 18px;
+      padding: 10px 14px;
+      color: #2f4d18;
+      font-size: clamp(14px, 1.8vw, 20px);
+      font-weight: 700;
+      box-shadow: 0 10px 18px rgba(0,0,0,0.12);
+    }
+
+    @media (max-width: 700px) {
+      .hint { top: auto; bottom: 14px; right: 14px; }
+      .hud { top: 14px; left: 14px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="gameWrap">
+    <canvas id="game"></canvas>
+
+    <div class="hud">Pont: <span id="score">0</span></div>
+    <div class="hint">Ugrás: SPACE / koppintás</div>
+
+    <div id="startOverlay" class="overlay">
+      <div class="panel">
+        <h1 class="title">🦘 Ugráló Kenguru</h1>
+        <p class="subtitle">A kenguru fut az ausztrál vadonban.<br>Ha jön a veszély, ugorj nagyot!</p>
+        <button id="startBtn" class="btn">Start</button>
+        <p class="small">Kerüld el a kígyót, a krokodilt és a veszélyes tócsa-cápát!</p>
+        <p class="small">A zene a start gomb után indul el.</p>
+      </div>
+    </div>
+
+    <div id="gameOverOverlay" class="overlay hidden">
+      <div class="panel">
+        <h2 class="title">Vége a játéknak!</h2>
+        <p class="subtitle">Ügyes voltál!<br>Elért pont: <span id="finalScore">0</span></p>
+        <button id="restartBtn" class="btn">Újra</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+
+    const startOverlay = document.getElementById('startOverlay');
+    const gameOverOverlay = document.getElementById('gameOverOverlay');
+    const startBtn = document.getElementById('startBtn');
+    const restartBtn = document.getElementById('restartBtn');
+    const scoreEl = document.getElementById('score');
+    const finalScoreEl = document.getElementById('finalScore');
+
+    let W = 0;
+    let H = 0;
+    let dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+
+    function resize() {
+      W = window.innerWidth;
+      H = window.innerHeight;
+      canvas.width = Math.floor(W * dpr);
+      canvas.height = Math.floor(H * dpr);
+      canvas.style.width = W + 'px';
+      canvas.style.height = H + 'px';
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    const groundY = () => H * 0.78;
+    const laneTop = () => H * 0.62;
+    const waterY = () => H * 0.82;
+
+    let running = false;
+    let gameOver = false;
+    let score = 0;
+    let speed = 5.5;
+    let spawnTimer = 0;
+    let distanceTimer = 0;
+    let cloudsOffset = 0;
+    let shrubsOffset = 0;
+    let sparkleTimer = 0;
+
+    const kangaroo = {
+      x: 120,
+      y: 0,
+      vy: 0,
+      w: 78,
+      h: 76,
+      onGround: true,
+      legPhase: 0,
+      blink: 0
+    };
+
+    const obstacles = [];
+    const particles = [];
+
+    function resetGame() {
+      running = true;
+      gameOver = false;
+      score = 0;
+      speed = 5.5;
+      spawnTimer = 90;
+      distanceTimer = 0;
+      cloudsOffset = 0;
+      shrubsOffset = 0;
+      sparkleTimer = 0;
+      obstacles.length = 0;
+      particles.length = 0;
+      kangaroo.y = groundY() - kangaroo.h;
+      kangaroo.vy = 0;
+      kangaroo.onGround = true;
+      kangaroo.legPhase = 0;
+      scoreEl.textContent = '0';
+      gameOverOverlay.classList.add('hidden');
+    }
+
+    function bigJump() {
+      if (!running || gameOver) return;
+      if (kangaroo.onGround) {
+        kangaroo.vy = -20.5;
+        kangaroo.onGround = false;
+        makeJumpParticles();
+        beep(480, 0.06, 'triangle', 0.05);
+        beep(700, 0.08, 'triangle', 0.04, 0.05);
+      }
+    }
+
+    function spawnObstacle() {
+      const types = ['snake', 'croc', 'shark_puddle'];
+      const pick = types[Math.floor(Math.random() * types.length)];
+      if (pick === 'snake') {
+        obstacles.push({ type: pick, x: W + 120, y: groundY() - 36, w: 96, h: 34, passed: false });
+      } else if (pick === 'croc') {
+        obstacles.push({ type: pick, x: W + 120, y: groundY() - 48, w: 138, h: 50, passed: false });
+      } else {
+        obstacles.push({ type: pick, x: W + 120, y: groundY() - 28, w: 136, h: 72, passed: false });
+      }
+    }
+
+    function update() {
+      if (!running || gameOver) return;
+
+      speed += 0.0018;
+      cloudsOffset += speed * 0.15;
+      shrubsOffset += speed * 0.6;
+      sparkleTimer += 0.03;
+
+      kangaroo.legPhase += kangaroo.onGround ? 0.2 : 0.08;
+      kangaroo.blink += 0.04;
+      kangaroo.vy += 0.85;
+      kangaroo.y += kangaroo.vy;
+
+      const floor = groundY() - kangaroo.h;
+      if (kangaroo.y >= floor) {
+        kangaroo.y = floor;
+        kangaroo.vy = 0;
+        kangaroo.onGround = true;
+      }
+
+      spawnTimer--;
+      if (spawnTimer <= 0) {
+        spawnObstacle();
+        spawnTimer = Math.max(95, 185 - Math.floor(speed * 4) - Math.random() * 28);
+      }
+
+      for (let i = obstacles.length - 1; i >= 0; i--) {
+        const ob = obstacles[i];
+        ob.x -= speed * 0.92;
+
+        if (!ob.passed && ob.x + ob.w < kangaroo.x) {
+          ob.passed = true;
+          score++;
+          scoreEl.textContent = String(score);
+          beep(760, 0.05, 'square', 0.03);
+          beep(960, 0.04, 'square', 0.025, 0.05);
+        }
+
+        if (ob.x + ob.w < -50) {
+          obstacles.splice(i, 1);
+          continue;
+        }
+
+        const hitboxK = {
+          x: kangaroo.x + 14,
+          y: kangaroo.y + 12,
+          w: kangaroo.w - 26,
+          h: kangaroo.h - 16
+        };
+
+        const hitboxO = {
+          x: ob.x + 8,
+          y: ob.y + (ob.type === 'shark_puddle' ? 14 : 4),
+          w: ob.w - 16,
+          h: ob.h - (ob.type === 'shark_puddle' ? 18 : 8)
+        };
+
+        if (rectsOverlap(hitboxK, hitboxO)) {
+          triggerGameOver();
+        }
+      }
+
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.08;
+        p.life -= 1;
+        if (p.life <= 0) particles.splice(i, 1);
+      }
+    }
+
+    function rectsOverlap(a, b) {
+      return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+    }
+
+    function triggerGameOver() {
+      gameOver = true;
+      running = false;
+      finalScoreEl.textContent = String(score);
+      gameOverOverlay.classList.remove('hidden');
+      for (let i = 0; i < 18; i++) {
+        particles.push({
+          x: kangaroo.x + kangaroo.w / 2,
+          y: kangaroo.y + kangaroo.h / 2,
+          vx: (Math.random() - 0.5) * 6,
+          vy: -Math.random() * 5,
+          r: 4 + Math.random() * 6,
+          life: 25 + Math.random() * 20,
+          color: ['#ffd54f', '#ff8a65', '#fff176'][Math.floor(Math.random() * 3)]
+        });
+      }
+      beep(220, 0.18, 'sawtooth', 0.06);
+      beep(170, 0.22, 'sawtooth', 0.05, 0.16);
+      beep(130, 0.28, 'sawtooth', 0.04, 0.34);
+    }
+
+    function makeJumpParticles() {
+      for (let i = 0; i < 8; i++) {
+        particles.push({
+          x: kangaroo.x + 16 + Math.random() * 18,
+          y: groundY() - 10,
+          vx: -Math.random() * 2.5,
+          vy: -Math.random() * 2.2,
+          r: 3 + Math.random() * 4,
+          life: 20 + Math.random() * 12,
+          color: ['#deb46b', '#efcd84', '#c99549'][Math.floor(Math.random() * 3)]
+        });
+      }
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, W, H);
+      drawSky();
+      drawSun();
+      drawFarHills();
+      drawTrees();
+      drawGround();
+      drawShrubs();
+      drawObstacles();
+      drawParticles();
+      drawKangaroo();
+    }
+
+    function drawSky() {
+      const sky = ctx.createLinearGradient(0, 0, 0, H);
+      sky.addColorStop(0, '#8bdcff');
+      sky.addColorStop(0.5, '#beeefe');
+      sky.addColorStop(1, '#f4d17d');
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, W, H);
+
+      const cloudShift = -(cloudsOffset % (W * 1.2));
+      for (let i = 0; i < 6; i++) {
+        const x = cloudShift + i * (W / 4) + 60;
+        const y = 70 + (i % 3) * 22;
+        drawCloud(x, y, 0.9 + (i % 2) * 0.3);
+      }
+    }
+
+    function drawCloud(x, y, s) {
+      ctx.fillStyle = 'rgba(255,255,255,0.88)';
+      ctx.beginPath();
+      ctx.arc(x, y, 20 * s, 0, Math.PI * 2);
+      ctx.arc(x + 18 * s, y - 10 * s, 24 * s, 0, Math.PI * 2);
+      ctx.arc(x + 44 * s, y, 18 * s, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    function drawSun() {
+      const x = W * 0.83;
+      const y = H * 0.17;
+      ctx.save();
+      ctx.globalAlpha = 0.28;
+      ctx.fillStyle = '#ffe38c';
+      ctx.beginPath();
+      ctx.arc(x, y, 68, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      ctx.fillStyle = '#ffd65d';
+      ctx.beginPath();
+      ctx.arc(x, y, 42, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    function drawFarHills() {
+      ctx.fillStyle = '#d3a45b';
+      ctx.beginPath();
+      ctx.moveTo(0, H * 0.66);
+      ctx.quadraticCurveTo(W * 0.12, H * 0.56, W * 0.26, H * 0.66);
+      ctx.quadraticCurveTo(W * 0.40, H * 0.57, W * 0.54, H * 0.66);
+      ctx.quadraticCurveTo(W * 0.68, H * 0.58, W * 0.82, H * 0.66);
+      ctx.quadraticCurveTo(W * 0.91, H * 0.61, W, H * 0.66);
+      ctx.lineTo(W, H);
+      ctx.lineTo(0, H);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    function drawTrees() {
+      const baseY = H * 0.65;
+      for (let i = 0; i < 5; i++) {
+        const x = 120 + i * (W / 5);
+        drawEucalyptus(x, baseY + (i % 2) * 10, 0.9 + (i % 2) * 0.15);
+      }
+    }
+
+    function drawEucalyptus(x, y, s) {
+      ctx.fillStyle = '#9b6a3b';
+      ctx.fillRect(x - 8 * s, y - 90 * s, 16 * s, 95 * s);
+      ctx.fillStyle = '#7bc17f';
+      for (let i = 0; i < 5; i++) {
+        ctx.beginPath();
+        ctx.ellipse(x + (i - 2) * 13 * s, y - 90 * s + Math.abs(i - 2) * 6 * s, 26 * s, 20 * s, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    function drawGround() {
+      ctx.fillStyle = '#c48b43';
+      ctx.fillRect(0, laneTop(), W, H - laneTop());
+
+      ctx.fillStyle = '#d9a059';
+      for (let i = 0; i < W; i += 80) {
+        ctx.beginPath();
+        ctx.ellipse((i - (shrubsOffset * 0.7) % 80) + 20, groundY() + 42, 45, 12, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.fillStyle = '#a46f31';
+      ctx.fillRect(0, groundY() + 36, W, 20);
+    }
+
+    function drawShrubs() {
+      const shift = -(shrubsOffset % 180);
+      for (let i = 0; i < 8; i++) {
+        const x = shift + i * 180 + 20;
+        const y = groundY() + 12 + (i % 2) * 4;
+        ctx.fillStyle = i % 2 ? '#6aa34e' : '#78b556';
+        ctx.beginPath();
+        ctx.arc(x, y, 18, 0, Math.PI * 2);
+        ctx.arc(x + 18, y - 6, 16, 0, Math.PI * 2);
+        ctx.arc(x + 34, y, 18, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    function drawKangaroo() {
+      const x = kangaroo.x;
+      const y = kangaroo.y;
+      const bob = kangaroo.onGround ? Math.sin(kangaroo.legPhase) * 2 : 0;
+      const blinkClosed = Math.sin(kangaroo.blink) > 0.985;
+
+      ctx.save();
+      ctx.translate(x, y + bob);
+
+      // Tail
+      ctx.strokeStyle = '#9d6a3c';
+      ctx.lineWidth = 12;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(18, 56);
+      ctx.quadraticCurveTo(-12, 62, -28, 76);
+      ctx.stroke();
+
+      // Body
+      ctx.fillStyle = '#b97a42';
+      ctx.beginPath();
+      ctx.ellipse(40, 45, 28, 22, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Belly
+      ctx.fillStyle = '#e9c596';
+      ctx.beginPath();
+      ctx.ellipse(46, 50, 14, 11, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Head
+      ctx.fillStyle = '#b97a42';
+      ctx.beginPath();
+      ctx.arc(62, 20, 16, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Ears
+      ctx.fillStyle = '#b97a42';
+      ctx.beginPath();
+      ctx.ellipse(56, 1, 6, 14, -0.3, 0, Math.PI * 2);
+      ctx.ellipse(69, 0, 6, 14, 0.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#efc8a2';
+      ctx.beginPath();
+      ctx.ellipse(56, 2, 2.4, 8, -0.3, 0, Math.PI * 2);
+      ctx.ellipse(69, 1, 2.4, 8, 0.3, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Face
+      ctx.fillStyle = '#3b2415';
+      if (blinkClosed) {
+        ctx.fillRect(58, 17, 4, 1.6);
+      } else {
+        ctx.beginPath();
+        ctx.arc(60, 17, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.beginPath();
+      ctx.arc(73, 22, 2.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillRect(70, 23, 7, 2.4);
+
+      // Arms
+      ctx.strokeStyle = '#9d6a3c';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.moveTo(55, 44);
+      ctx.lineTo(66, 51);
+      ctx.stroke();
+
+      // Legs
+      const legA = kangaroo.onGround ? Math.sin(kangaroo.legPhase) * 0.9 : -0.25;
+      const legB = kangaroo.onGround ? Math.sin(kangaroo.legPhase + Math.PI) * 0.9 : 0.55;
+      drawLeg(34, 60, legA);
+      drawLeg(50, 60, legB);
+
+      ctx.restore();
+    }
+
+    function drawLeg(x, y, angle) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(angle);
+      ctx.strokeStyle = '#8d5b32';
+      ctx.lineWidth = 8;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(-4, 18);
+      ctx.lineTo(12, 26);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawObstacles() {
+      for (const ob of obstacles) {
+        if (ob.type === 'snake') drawSnake(ob);
+        if (ob.type === 'croc') drawCroc(ob);
+        if (ob.type === 'shark_puddle') drawSharkPuddle(ob);
+      }
+    }
+
+    function drawSnake(ob) {
+      ctx.save();
+      ctx.translate(ob.x, ob.y);
+
+      // warning shadow/outline for visibility
+      ctx.fillStyle = 'rgba(255, 234, 0, 0.28)';
+      ctx.beginPath();
+      ctx.roundRect(-10, -4, 118, 46, 18);
+      ctx.fill();
+
+      ctx.strokeStyle = '#183d0d';
+      ctx.lineWidth = 18;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(92, 12);
+      ctx.bezierCurveTo(72, -4, 56, 30, 40, 16);
+      ctx.bezierCurveTo(28, 6, 18, 20, 0, 18);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#7ed957';
+      ctx.lineWidth = 12;
+      ctx.beginPath();
+      ctx.moveTo(92, 12);
+      ctx.bezierCurveTo(72, -4, 56, 30, 40, 16);
+      ctx.bezierCurveTo(28, 6, 18, 20, 0, 18);
+      ctx.stroke();
+
+      ctx.fillStyle = '#7ed957';
+      ctx.beginPath();
+      ctx.arc(92, 12, 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.beginPath();
+      ctx.arc(95, 9, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#1a1a1a';
+      ctx.beginPath();
+      ctx.arc(96, 9, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ff3b30';
+      ctx.fillRect(98, 12, 10, 3);
+      ctx.restore();
+    }
+
+    function drawCroc(ob) {
+      ctx.save();
+      ctx.translate(ob.x, ob.y);
+
+      ctx.fillStyle = 'rgba(255, 238, 88, 0.26)';
+      ctx.beginPath();
+      ctx.roundRect(-8, -6, 154, 62, 20);
+      ctx.fill();
+
+      ctx.fillStyle = '#274e13';
+      ctx.beginPath();
+      ctx.roundRect(16, 12, 86, 30, 16);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(98, 12);
+      ctx.lineTo(138, 22);
+      ctx.lineTo(98, 42);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(16, 15);
+      ctx.lineTo(0, 27);
+      ctx.lineTo(16, 39);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = '#63b85b';
+      ctx.beginPath();
+      ctx.roundRect(20, 16, 74, 22, 12);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(92, 16);
+      ctx.lineTo(128, 24);
+      ctx.lineTo(92, 38);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = '#fff';
+      for (let i = 0; i < 4; i++) {
+        ctx.beginPath();
+        ctx.moveTo(96 + i * 8, 24);
+        ctx.lineTo(99 + i * 8, 32);
+        ctx.lineTo(102 + i * 8, 24);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.fillStyle = '#fff';
+      ctx.beginPath();
+      ctx.arc(74, 16, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#111';
+      ctx.beginPath();
+      ctx.arc(75, 16, 2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawSharkPuddle(ob) {
+      ctx.save();
+      ctx.translate(ob.x, ob.y);
+
+      ctx.fillStyle = 'rgba(255, 238, 88, 0.26)';
+      ctx.beginPath();
+      ctx.roundRect(-6, -4, 148, 84, 22);
+      ctx.fill();
+
+      ctx.fillStyle = '#2bb8ff';
+      ctx.beginPath();
+      ctx.ellipse(66, 44, 60, 22, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(42, 42, 16, 0.2, 2.7);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(76, 48, 12, 0.2, 2.7);
+      ctx.stroke();
+
+      ctx.fillStyle = '#4a5f7a';
+      ctx.beginPath();
+      ctx.moveTo(80, 26);
+      ctx.lineTo(64, 6);
+      ctx.lineTo(50, 26);
+      ctx.closePath();
+      ctx.fill();
+
+      // facing left toward kangaroo
+      ctx.beginPath();
+      ctx.moveTo(86, 38);
+      ctx.quadraticCurveTo(72, 28, 56, 34);
+      ctx.quadraticCurveTo(42, 38, 40, 52);
+      ctx.quadraticCurveTo(54, 58, 70, 54);
+      ctx.quadraticCurveTo(82, 50, 86, 38);
+      ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.beginPath();
+      ctx.arc(58, 40, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#111';
+      ctx.beginPath();
+      ctx.arc(57, 40, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawParticles() {
+      for (const p of particles) {
+        ctx.globalAlpha = Math.max(0, p.life / 40);
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    function loop() {
+      update();
+      draw();
+      requestAnimationFrame(loop);
+    }
+    loop();
+
+    document.addEventListener('keydown', (e) => {
+      if (e.code === 'Space') {
+        e.preventDefault();
+        bigJump();
+      }
+    }, { passive: false });
+
+    canvas.addEventListener('pointerdown', () => {
+      if (running && !gameOver) bigJump();
+    });
+
+    startBtn.addEventListener('click', async () => {
+      startOverlay.classList.add('hidden');
+      await initAudio();
+      resetGame();
+      musicStart();
+    });
+
+    restartBtn.addEventListener('click', () => {
+      resetGame();
+      musicStart();
+    });
+
+    // ---------- Simple kid-friendly background music + SFX ----------
+    let audioCtx = null;
+    let masterGain = null;
+    let musicTimer = null;
+    let musicStep = 0;
+    let musicPlaying = false;
+
+    async function initAudio() {
+      if (!audioCtx) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return;
+        audioCtx = new Ctx();
+        masterGain = audioCtx.createGain();
+        masterGain.gain.value = 0.08;
+        masterGain.connect(audioCtx.destination);
+      }
+      if (audioCtx.state === 'suspended') {
+        try { await audioCtx.resume(); } catch (e) {}
+      }
+    }
+
+    function beep(freq, duration = 0.1, type = 'sine', volume = 0.03, delay = 0) {
+      if (!audioCtx || !masterGain) return;
+      const now = audioCtx.currentTime + delay;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(volume, now + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+      osc.connect(gain);
+      gain.connect(masterGain);
+      osc.start(now);
+      osc.stop(now + duration + 0.02);
+    }
+
+    function musicStart() {
+      if (!audioCtx || !masterGain) return;
+      if (musicPlaying) return;
+      musicPlaying = true;
+      musicStep = 0;
+      playMusicLoop();
+    }
+
+    function musicStop() {
+      musicPlaying = false;
+      if (musicTimer) {
+        clearTimeout(musicTimer);
+        musicTimer = null;
+      }
+    }
+
+    function playMusicLoop() {
+      if (!musicPlaying || !audioCtx) return;
+      const melody = [
+        523.25, 659.25, 783.99, 659.25,
+        587.33, 698.46, 783.99, 698.46,
+        523.25, 659.25, 783.99, 880.00,
+        783.99, 698.46, 659.25, 587.33
+      ];
+
+      const bass = [261.63, 261.63, 293.66, 293.66, 261.63, 261.63, 196.00, 196.00];
+      const note = melody[musicStep % melody.length];
+      const bassNote = bass[Math.floor(musicStep / 2) % bass.length];
+
+      beep(note, 0.22, 'triangle', 0.025);
+      beep(note * 2, 0.08, 'square', 0.008, 0.03);
+      if (musicStep % 2 === 0) {
+        beep(bassNote, 0.28, 'sine', 0.02);
+      }
+      if (musicStep % 4 === 2) {
+        beep(1200, 0.03, 'square', 0.006);
+      }
+
+      musicStep++;
+      const stepDelay = gameOver ? 350 : 260;
+      musicTimer = setTimeout(playMusicLoop, stepDelay);
+    }
+
+    const originalTriggerGameOver = triggerGameOver;
+    triggerGameOver = function() {
+      originalTriggerGameOver();
+      musicStop();
+    };
+
+    // Initial static scene
+    kangaroo.y = groundY() - kangaroo.h;
+    draw();
+  </script>
+</body>
+</html>
